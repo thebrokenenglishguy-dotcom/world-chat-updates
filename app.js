@@ -1369,6 +1369,48 @@ function minimizeCallToChat() {
   attachCallVideoElements();
 }
 
+function drawQrToCanvas(canvas, text, size = 220) {
+  if (!canvas || !text) return;
+  if (typeof window.qrcode === "function") {
+    const qr = window.qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+    const count = qr.getModuleCount();
+    const quietModules = 2;
+    const totalModules = count + quietModules * 2;
+    const cell = Math.max(2, Math.floor(size / totalModules));
+    const pxSize = totalModules * cell;
+    canvas.width = pxSize;
+    canvas.height = pxSize;
+    canvas.style.width = `${size}px`;
+    canvas.style.height = `${size}px`;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, pxSize, pxSize);
+    ctx.fillStyle = "#111827";
+    for (let r = 0; r < count; r += 1) {
+      for (let c = 0; c < count; c += 1) {
+        if (qr.isDark(r, c)) {
+          ctx.fillRect((c + quietModules) * cell, (r + quietModules) * cell, cell, cell);
+        }
+      }
+    }
+    return;
+  }
+  if (window.QRCode?.toCanvas) {
+    window.QRCode.toCanvas(canvas, text, { width: size, margin: 1 });
+    return;
+  }
+  if (!document.getElementById("qrFallbackScript")) {
+    const s = document.createElement("script");
+    s.id = "qrFallbackScript";
+    s.src = "https://unpkg.com/qrcode-generator@1.4.4/qrcode.js";
+    s.onload = () => drawQrToCanvas(canvas, text, size);
+    document.head.appendChild(s);
+  }
+}
+
 function render() {
   applyTheme();
   const prevFocusId = document.activeElement?.id || "";
@@ -1400,11 +1442,9 @@ function render() {
     }
     root.innerHTML = renderAuthScreen() + bubbleHtml;
     wireAuthHandlers();
-    if (state.authTab === "link" && state.webLinkSession?.qrPayload && window.QRCode) {
+    if (state.authTab === "link" && state.webLinkSession?.qrPayload) {
       const canvas = document.getElementById("webLinkQrCanvas");
-      if (canvas) {
-        window.QRCode.toCanvas(canvas, state.webLinkSession.qrPayload, { width: 220, margin: 1 });
-      }
+      drawQrToCanvas(canvas, state.webLinkSession.qrPayload, 220);
     }
     if (bubbleHtml) wireFloatingBubbleHandlers();
   if (prevFocusId === "msgInput" || prevFocusId === "searchInput") {
@@ -1448,11 +1488,9 @@ function render() {
     }
   }
 
-  if (state.inviteModalOpen && state.activeInvite && !state.activeInvite.used && window.QRCode) {
+  if (state.inviteModalOpen && state.activeInvite && !state.activeInvite.used) {
     const canvas = document.getElementById("inviteQrCanvas");
-    if (canvas) {
-      window.QRCode.toCanvas(canvas, `worldchat://invite/${state.activeInvite.code}`, { width: 200 });
-    }
+    drawQrToCanvas(canvas, `worldchat://invite/${state.activeInvite.code}`, 200);
   }
 }
 
@@ -1491,7 +1529,7 @@ function renderAuthScreen() {
           <strong>Log in via Phone (WhatsApp Web style)</strong>
           <p class="muted" style="margin:6px 0 12px;line-height:1.45">
             1. Open <strong>Makers Guild</strong> on your phone<br/>
-            2. Go to <strong>Settings (☰ Profile) → Link a Device</strong><br/>
+            2. Tap <strong>⋮ → Linked devices</strong> (or <strong>Settings → Linked devices</strong>)<br/>
             3. Scan this QR code to sync both devices simultaneously
           </p>
           ${
